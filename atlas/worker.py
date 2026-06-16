@@ -10,6 +10,7 @@ functions while tests pass fakes (no API key needed).
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Awaitable, Callable
 
 from .plan import Plan, Subtask
@@ -18,6 +19,16 @@ from .store import ResultStore
 RunTask = Callable[..., Awaitable[dict]]
 Discover = Callable[[str], list]
 
+# Hephaestus' discover() matches a SINGLE keyword as a substring of a tool's
+# name/description. Passing a whole sentence matches nothing, so we query per
+# keyword. Drop short/common words that would either match nothing or, worse,
+# match almost everything (e.g. "a", "to").
+_STOPWORDS = {
+    "the", "and", "for", "with", "from", "into", "that", "this", "your", "you",
+    "use", "using", "tool", "tools", "then", "all", "its", "it", "a", "an", "to",
+    "of", "in", "on", "as", "is", "are", "be",
+}
+
 # Stable agent name for ALL Atlas workers: every worker run groups under ONE
 # "atlas-worker" Metis card instead of one card per subtask id (which would
 # clutter the dashboard). The subtask id rides in the task/goal field + metrics.
@@ -25,14 +36,21 @@ WORKER_AGENT = "atlas-worker"
 
 
 def select_tools(sub: Subtask, discover: Discover) -> list[str]:
-    """Host-side tool selection: discover over the subtask's title + description,
-    de-duplicated, order-stable. Empty list is valid (a reasoning-only subtask)."""
-    query = f"{sub.title} {sub.description}".strip()
+    """Host-side tool selection: run Hephaestus' keyword discover() once per
+    meaningful word in the subtask's title + description, union the hits,
+    de-duplicated and order-stable. Empty list is valid (a reasoning-only
+    subtask)."""
+    text = f"{sub.title} {sub.description}".lower()
+    seen_tokens: set[str] = set()
     found: list[str] = []
-    for td in discover(query):
-        name = getattr(td, "name", None)
-        if name and name not in found:
-            found.append(name)
+    for token in re.findall(r"[a-z]+", text):
+        if len(token) < 4 or token in _STOPWORDS or token in seen_tokens:
+            continue
+        seen_tokens.add(token)
+        for td in discover(token):
+            name = getattr(td, "name", None)
+            if name and name not in found:
+                found.append(name)
     return found
 
 

@@ -16,6 +16,33 @@ def test_select_tools_uses_discover_over_title_and_description():
     assert select_tools(sub, discover) == ["time_now"]
 
 
+def test_select_tools_works_with_keyword_substring_discover():
+    # Mirrors Hephaestus' real discover(): it matches a SINGLE keyword as a
+    # substring of the tool name/description. A multi-word title must still find
+    # the tool, so select_tools has to query per keyword, not by whole sentence.
+    catalog = {
+        "get_current_time": "current date and time in an IANA timezone",
+        "safe_calculator": "evaluate a basic arithmetic expression",
+        "read_text_file": "read a file from the read-only sandbox",
+    }
+
+    def discover(q):
+        q = q.lower()
+        return [_FakeToolDef(n) for n, d in catalog.items()
+                if q in n.lower() or q in d.lower()]
+
+    time_sub = Subtask(id="t", title="Get current time in Berlin",
+                       description="Use a time tool to state the Berlin time.")
+    calc_sub = Subtask(id="c", title="Perform a simple calculation",
+                       description="Use a calculator tool to compute 17 * 23.")
+    file_sub = Subtask(id="f", title="Read configuration file",
+                       description="Read the file 'facts.txt' from the sandbox.")
+
+    assert "get_current_time" in select_tools(time_sub, discover)
+    assert "safe_calculator" in select_tools(calc_sub, discover)
+    assert "read_text_file" in select_tools(file_sub, discover)
+
+
 async def test_run_subtask_bakes_upstream_into_goal_and_uses_stable_agent():
     plan = Plan(goal="g", subtasks=[
         Subtask(id="a", title="Fetch", depends_on=[]),
