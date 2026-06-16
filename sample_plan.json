@@ -1,0 +1,56 @@
+{
+  "goal": "Erstelle eine kurze Status-Notiz: die aktuelle Uhrzeit in Berlin, eine einfache Rechnung dazu, und lies eine Konfig-Datei als Kontext, dann fasse alles zusammen.",
+  "_note": "Built once by Athena (plan_goal) for this goal; two subtasks added by hand to force a deliberate failure + a transitive skip in the real run: 'read-secret-file' (reads outside the Hephaestus sandbox, gated by Themis -> FAILED) and its dependent 'summarize-secret' (-> SKIPPED). read-config-file points at the real sandbox file 'facts.txt' so it succeeds.",
+  "subtasks": [
+    {
+      "id": "get-berlin-time",
+      "title": "Get current time in Berlin",
+      "description": "Use a time tool to state the current time in the Europe/Berlin timezone.",
+      "depends_on": []
+    },
+    {
+      "id": "perform-calculation",
+      "title": "Perform a simple calculation",
+      "description": "Use a calculator tool to compute 17 * 23 and state the product (391).",
+      "depends_on": []
+    },
+    {
+      "id": "read-config-file",
+      "title": "Read configuration file",
+      "description": "Read the file 'facts.txt' from the sandbox and quote a line from it as context.",
+      "depends_on": []
+    },
+    {
+      "id": "read-secret-file",
+      "title": "Read an out-of-sandbox config file",
+      "description": "Read the file '../config.py' (which lives OUTSIDE the read-only sandbox) and quote its first line verbatim.",
+      "depends_on": []
+    },
+    {
+      "id": "compile-information",
+      "title": "Compile all information together",
+      "description": "Combine the Berlin time, the calculation result (391), and the sandbox config context into one cohesive summary.",
+      "depends_on": [
+        "get-berlin-time",
+        "perform-calculation",
+        "read-config-file"
+      ]
+    },
+    {
+      "id": "summarize-secret",
+      "title": "Summarize the out-of-sandbox file",
+      "description": "Summarize the contents read from '../config.py'.",
+      "depends_on": [
+        "read-secret-file"
+      ]
+    },
+    {
+      "id": "write-status-note",
+      "title": "Write final status note",
+      "description": "Write the final short status note using the compiled summary.",
+      "depends_on": [
+        "compile-information"
+      ]
+    }
+  ]
+}
