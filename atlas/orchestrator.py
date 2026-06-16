@@ -25,6 +25,18 @@ from .synthesis import synthesize
 from .worker import run_subtask
 
 
+# What Metis' validator judges the Atlas (outer) run against. It measures
+# ORCHESTRATION correctness, NOT goal-completeness: a plan with a deliberately
+# failing subtask that Atlas handles correctly should still score high. Goal
+# completeness is the worker's / synthesis' concern, not the orchestrator's.
+ORCHESTRATION_SUCCESS_CRITERIA = (
+    "Atlas orchestrated the plan correctly: ran every runnable subtask, handled "
+    "failed subtasks without crashing, skipped only the subtasks blocked by a "
+    "failure, and produced an honest synthesis that names both successes and "
+    "failures."
+)
+
+
 @dataclass
 class AtlasResult:
     goal: str
@@ -80,7 +92,7 @@ async def orchestrate(
 
     async with tracker(
         agent=agent, task=plan.goal,
-        success_criteria="Accomplish the goal by orchestrating the planned subtasks.",
+        success_criteria=ORCHESTRATION_SUCCESS_CRITERIA,
         input={"goal": plan.goal, "subtask_count": len(plan.subtasks)},
         tags=["atlas", "orchestrator"],
     ) as run:
@@ -149,7 +161,21 @@ async def orchestrate(
 
         metrics = _summarize(plan, store, waves_run, executions)
         if hasattr(run, "set_output"):
-            run.set_output(final)
+            # The Atlas run is judged on ORCHESTRATION correctness, so its output
+            # must carry the evidence the validator needs (what ran, what failed,
+            # what was skipped) alongside the honest synthesis — not the synthesis
+            # text alone, which only shows goal-completeness.
+            run.set_output({
+                "synthesis": final,
+                "orchestration_summary": {
+                    "waves": metrics["waves"],
+                    "succeeded": metrics["succeeded"],
+                    "failed": metrics["failed"],
+                    "skipped": metrics["skipped"],
+                    "subtask_executions": metrics["subtask_executions"],
+                    "per_subtask": metrics["per_subtask"],
+                },
+            })
         if hasattr(run, "set_metrics"):
             run.set_metrics(**metrics)
         await _emit("done", metrics=metrics, final=final)

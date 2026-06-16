@@ -169,8 +169,10 @@ async def test_metrics_on_atlas_run(fake_tracker, fake_client):
     res = await orchestrate(plan, run_task=_ok_worker, discover=_discover_none,
                             validate=None, gated_ids=set(),
                             tracker=fake_tracker, client=fake_client)
-    # Atlas's single run carries the orchestration metrics + the final output.
-    assert fake_tracker.output == "SYNTH"
+    # Atlas's single run carries the orchestration metrics + an output that
+    # bundles the synthesis with the orchestration evidence the validator judges.
+    assert fake_tracker.output["synthesis"] == "SYNTH"
+    assert fake_tracker.output["orchestration_summary"]["per_subtask"] == {"a": "ok", "b": "ok"}
     m = fake_tracker.metrics
     assert m["waves"] == 2
     assert m["succeeded"] == 2
