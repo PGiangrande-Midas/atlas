@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas — Orchestrator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0a0a; --panel:#121212; --line:#242424; --accent:#2563EB;
+    --text:#e8e8e8; --muted:#8a8a8a; --ok:#22c55e; --err:#ef4444; --warn:#f59e0b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:'Space Grotesk',sans-serif;line-height:1.5}
+  header{border-bottom:1px solid var(--line);padding:22px 32px;display:flex;
+         align-items:center;justify-content:space-between;gap:24px}
+  header h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-0.5px}
+  header h1 .mark{color:var(--accent)}
+  header .sub{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted)}
+  .sig{display:flex;gap:6px;align-items:center}
+  .sig div{width:14px;height:14px}
+  .sig .fill{background:var(--accent)}
+  .sig .frame{border:2px solid var(--accent)}
+  .sig .half{background:linear-gradient(135deg,var(--accent) 50%,transparent 50%);border:2px solid var(--accent)}
+  .bar{display:flex;align-items:center;gap:20px;padding:14px 32px;border-bottom:1px solid var(--line);
+       flex-wrap:wrap}
+  button{background:var(--accent);color:#fff;border:none;padding:10px 22px;border-radius:4px;
+         font-family:'JetBrains Mono',monospace;font-size:13px;cursor:pointer}
+  button:disabled{background:#1c1c1c;color:#555;cursor:not-allowed;border:1px solid var(--line)}
+  .counts{display:flex;gap:18px;font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted)}
+  .counts b{color:var(--text);font-weight:500}
+  .legend{display:flex;gap:14px;font-family:'JetBrains Mono',monospace;font-size:11px;
+          text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-left:auto}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .dot{width:10px;height:10px;border-radius:2px;display:inline-block;border:1px solid var(--line)}
+  .dot.running{background:var(--accent)} .dot.ok{background:var(--ok)}
+  .dot.failed{background:var(--err)} .dot.skipped{background:#333}
+
+  .layout{display:grid;grid-template-columns:1.6fr 1fr;gap:1px;background:var(--line)}
+  .col{background:var(--bg);min-height:calc(100vh - 150px)}
+  .col h2{font-family:'JetBrains Mono',monospace;font-size:12px;text-transform:uppercase;
+          letter-spacing:2px;color:var(--accent);margin:0;padding:18px 28px 6px}
+
+  /* DAG */
+  #dag{position:relative;padding:14px 28px 40px;overflow:auto}
+  #edges{position:absolute;inset:0;pointer-events:none;z-index:0}
+  .waves{position:relative;z-index:1;display:flex;gap:54px;align-items:flex-start}
+  .wave{min-width:190px}
+  .wave .wlabel{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:1px;
+                color:var(--muted);text-transform:uppercase;margin-bottom:12px;
+                border-bottom:1px dashed var(--line);padding-bottom:6px}
+  .wave.active .wlabel{color:var(--accent);border-color:var(--accent)}
+  .node{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--panel);
+        padding:12px 14px;margin-bottom:18px;transition:border-color .3s, box-shadow .3s, opacity .3s}
+  .node .nid{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted)}
+  .node .ntitle{font-size:14px;font-weight:500;margin-top:3px}
+  .node .nstatus{font-family:'JetBrains Mono',monospace;font-size:10px;text-transform:uppercase;
+                 letter-spacing:1px;margin-top:8px;color:var(--muted)}
+  .node.running{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 18px rgba(37,99,235,.35);
+                animation:pulse 1.1s ease-in-out infinite}
+  .node.running .nstatus{color:var(--accent)}
+  .node.ok{border-color:var(--ok)} .node.ok .nstatus{color:var(--ok)}
+  .node.failed{border-color:var(--err)} .node.failed .nstatus{color:var(--err)}
+  .node.skipped{opacity:.45;border-style:dashed} .node.skipped .nstatus{color:var(--warn)}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 1px var(--accent),0 0 10px rgba(37,99,235,.25)}
+                   50%{box-shadow:0 0 0 1px var(--accent),0 0 22px rgba(37,99,235,.55)}}
+
+  /* Synthesis panel */
+  #panel{padding:8px 28px 40px}
+  .goal{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);
+        border-left:2px solid var(--accent);padding:8px 12px;margin:8px 0 18px;background:var(--panel)}
+  .synth{white-space:pre-wrap;font-size:13.5px;background:var(--panel);border:1px solid var(--line);
+         border-radius:8px;padding:18px 20px;min-height:120px;color:var(--text)}
+  .synth.empty{color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:12px}
+  .summary{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+  .chip{font-family:'JetBrains Mono',monospace;font-size:11px;padding:5px 10px;border-radius:4px;
+        border:1px solid var(--line);color:var(--muted)}
+  .chip b{color:var(--text)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ATLAS<span class="mark">.</span></h1>
+    <div class="sub">orchestrator · hub-and-spoke · wave execution · :8500</div>
+  </div>
+  <div class="sig"><div class="fill"></div><div class="frame"></div><div class="half"></div></div>
+</header>
+
+<div class="bar">
+  <button id="runBtn">▶ Run orchestration</button>
+  <div class="counts">
+    wave <b id="cWave">–</b> · ok <b id="cOk">0</b> · failed <b id="cFail">0</b>
+    · skipped <b id="cSkip">0</b> · tool calls <b id="cTools">0</b>
+  </div>
+  <div class="legend">
+    <span><i class="dot"></i>pending</span>
+    <span><i class="dot running"></i>running</span>
+    <span><i class="dot ok"></i>ok</span>
+    <span><i class="dot failed"></i>failed</span>
+    <span><i class="dot skipped"></i>skipped</span>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="col">
+    <h2>Execution DAG</h2>
+    <div id="dag">
+      <svg id="edges"></svg>
+      <div class="waves" id="waves"></div>
+    </div>
+  </div>
+  <div class="col">
+    <h2>Synthesis — honest result</h2>
+    <div id="panel">
+      <div class="goal" id="goal">—</div>
+      <div class="summary" id="summary"></div>
+      <div class="synth empty" id="synth">Run the orchestration to see the synthesized result.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SVGNS = "http://www.w3.org/2000/svg";
+const nodes = {};        // id -> element
+const deps = {};         // id -> [depId...]
+let waveEls = [];
+
+async function loadPlan(){
+  const plan = await (await fetch("/api/plan")).json();
+  document.getElementById("goal").textContent = plan.goal;
+  const wavesEl = document.getElementById("waves");
+  wavesEl.innerHTML = "";
+  const byId = {};
+  plan.subtasks.forEach(s => { byId[s.id] = s; deps[s.id] = s.depends_on; });
+  plan.layers.forEach((layer, i) => {
+    const w = document.createElement("div");
+    w.className = "wave"; w.dataset.wave = i;
+    w.innerHTML = `<div class="wlabel">Wave ${i}</div>`;
+    layer.forEach(id => {
+      const s = byId[id];
+      const n = document.createElement("div");
+      n.className = "node"; n.id = "node-" + id;
+      n.innerHTML = `<div class="nid">${id}</div>
+                     <div class="ntitle">${s.title}</div>
+                     <div class="nstatus">pending</div>`;
+      w.appendChild(n);
+      nodes[id] = n;
+    });
+    wavesEl.appendChild(w);
+  });
+  waveEls = [...wavesEl.querySelectorAll(".wave")];
+  requestAnimationFrame(drawEdges);
+}
+
+function drawEdges(){
+  const svg = document.getElementById("edges");
+  const dag = document.getElementById("dag");
+  const base = dag.getBoundingClientRect();
+  svg.setAttribute("width", dag.scrollWidth);
+  svg.setAttribute("height", dag.scrollHeight);
+  svg.innerHTML = "";
+  for(const id in deps){
+    const to = nodes[id]; if(!to) continue;
+    const tr = to.getBoundingClientRect();
+    for(const dep of deps[id]){
+      const from = nodes[dep]; if(!from) continue;
+      const fr = from.getBoundingClientRect();
+      const x1 = fr.right - base.left + dag.scrollLeft;
+      const y1 = fr.top + fr.height/2 - base.top + dag.scrollTop;
+      const x2 = tr.left - base.left + dag.scrollLeft;
+      const y2 = tr.top + tr.height/2 - base.top + dag.scrollTop;
+      const mx = (x1 + x2) / 2;
+      const p = document.createElementNS(SVGNS, "path");
+      p.setAttribute("d", `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`);
+      p.setAttribute("fill", "none");
+      p.setAttribute("stroke", "#2a2a2a");
+      p.setAttribute("stroke-width", "1.5");
+      p.dataset.from = dep; p.dataset.to = id;
+      svg.appendChild(p);
+    }
+  }
+}
+window.addEventListener("resize", drawEdges);
+
+const counts = {ok:0, failed:0, skipped:0, tools:0};
+function setStatus(id, status){
+  const n = nodes[id]; if(!n) return;
+  n.classList.remove("running","ok","failed","skipped");
+  n.classList.add(status);
+  n.querySelector(".nstatus").textContent = status;
+  if(status === "ok") document.getElementById("cOk").textContent = ++counts.ok;
+  if(status === "failed") document.getElementById("cFail").textContent = ++counts.failed;
+  if(status === "skipped") document.getElementById("cSkip").textContent = ++counts.skipped;
+  // tint edges leaving a finished node
+  document.querySelectorAll(`#edges path[data-from="${id}"]`).forEach(p => {
+    p.setAttribute("stroke", status==="ok" ? "#1d4d2b"
+                          : status==="failed" ? "#5a1f1f"
+                          : status==="skipped" ? "#222" : "#2a2a2a");
+  });
+}
+
+function run(){
+  const btn = document.getElementById("runBtn");
+  btn.disabled = true; btn.textContent = "running…";
+  Object.assign(counts, {ok:0, failed:0, skipped:0, tools:0});
+  ["cOk","cFail","cSkip","cTools"].forEach(i=>document.getElementById(i).textContent="0");
+  const synth = document.getElementById("synth");
+  synth.className = "synth empty"; synth.textContent = "orchestrating…";
+  document.getElementById("summary").innerHTML = "";
+
+  const es = new EventSource("/run");
+  es.onmessage = (e) => {
+    const ev = JSON.parse(e.data);
+    if(ev.type === "wave"){
+      waveEls.forEach(w => w.classList.toggle("active", +w.dataset.wave === ev.index));
+      document.getElementById("cWave").textContent = ev.index;
+    } else if(ev.type === "status"){
+      setStatus(ev.id, ev.status);
+    } else if(ev.type === "done"){
+      const m = ev.metrics;
+      document.getElementById("cTools").textContent = m.tool_calls;
+      const sum = document.getElementById("summary");
+      sum.innerHTML =
+        `<span class="chip">waves <b>${m.waves}</b></span>
+         <span class="chip">ok <b>${m.succeeded}</b></span>
+         <span class="chip">failed <b>${m.failed}</b></span>
+         <span class="chip">skipped <b>${m.skipped}</b></span>
+         <span class="chip">executions <b>${m.subtask_executions}</b></span>
+         <span class="chip">tool calls <b>${m.tool_calls}</b></span>`;
+      synth.className = "synth"; synth.textContent = ev.final;
+      waveEls.forEach(w => w.classList.remove("active"));
+    } else if(ev.type === "error"){
+      synth.className = "synth"; synth.textContent = "ERROR: " + ev.message;
+    } else if(ev.type === "end"){
+      es.close(); btn.disabled = false; btn.textContent = "▶ Run again";
+    }
+  };
+  es.onerror = () => { es.close(); btn.disabled = false; btn.textContent = "▶ Run again"; };
+}
+
+document.getElementById("runBtn").addEventListener("click", run);
+loadPlan();
+</script>
+</body>
+</html>
